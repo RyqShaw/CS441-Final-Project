@@ -1,0 +1,169 @@
+
+针对你现在的 Image-to-LaTeX 项目，我更推荐 CNN + ViT Hybrid，而不是单纯把 CNN 变大，也不是从头训练纯 ViT。
+
+如果你能使用适合公式识别的预训练 ViT，那么它也很值得尝试；但从零训练纯 ViT，我认为风险更高。
+
+1. 三种方案怎么选？
+方案
+
+预期潜力
+
+训练成本
+
+我的建议
+
+更大 CNN + Transformer Decoder
+
+中等
+
+中等
+
+稳妥的扩容实验
+
+纯 ViT Encoder + Transformer Decoder（从零训练）
+
+不确定
+
+较高
+
+暂不推荐
+
+CNN + ViT Encoder + Transformer Decoder
+
+较高
+
+中高
+
+首选新架构
+
+预训练 ViT + Decoder
+
+较高
+
+取决于模型
+
+如果有合适权重，值得优先试
+
+这里的潜力是基于架构特点和现有研究的判断，不是对你数据集准确率的保证。
+
+实际上，pix2tex 就采用了 ResNet Backbone + ViT Encoder + Transformer Decoder。
+
+GitHub
+
+而手写公式研究也表明，CNN 和 Transformer 结合的编码方式在 CROHME 上是可行的。
+
+EurekaMag
+
+2. 为什么 Hybrid 更适合你的项目？
+我建议的 Experiment C 架构
+
+Formula Image (64 × 512)
+
+CNN / ResNet Encoder
+
+提取笔画、字符形状和局部二维特征
+
+2D Positional Encoding
+
+保留上下标、分数等二维位置
+
+ViT / Transformer Encoder
+
+建立远距离符号之间的关系
+
+Transformer Decoder
+
+Cross-attention + 自回归 LaTeX 生成
+
+LaTeX Sequence
+
+CNN 比较擅长学习字符的局部形状，例如 x、+、\alpha 的笔画。
+
+Transformer Encoder 则可以在整个公式范围内进行注意力计算，更有机会理解分子与分母、上下标以及远距离符号之间的关系。
+
+另外，数学公式中很多符号非常细小。对 64 像素高的图片直接使用 16×16 patch，只有 4 行 patches，可能过度压缩垂直位置信息。Hybrid 可以先使用 CNN 提取更细致的特征，再进行全局注意力。
+
+3. Experiment C 可以怎么配置？
+参数
+
+Spatial B
+
+Hybrid C（建议起点）
+
+CNN
+
+3 Conv layers
+
+ResNet-style CNN
+
+d_model
+
+128
+
+256
+
+Transformer Encoder
+
+0
+
+2–4 layers
+
+Transformer Decoder
+
+3
+
+4 layers
+
+Attention heads
+
+4
+
+8
+
+FFN dimension
+
+512
+
+1024
+
+Image features
+
+2D
+
+2D + global attention
+
+Microbatch
+
+512 曾经 OOM
+
+从 16–32 测试
+
+由于你之前遇到 OOM，我不会建议 Hybrid C 一开始就使用 Batch Size 512。可以使用梯度累积达到较大的有效 Batch Size。
+
+4. ViT 就能解决你现在 17% 的问题吗？
+不一定。
+
+你现在仍然有重复生成、复杂表达式识别失败等问题。其中重复生成也可能来自 Decoder 的 attention coverage，而不是视觉编码能力不足。
+
+例如 CoMER 专门通过改进 Transformer Decoder 的 coverage 机制提升 CROHME 表达式识别效果。
+
+European Computer Vision Association
+
+这意味着即使换上更强的 ViT，Decoder 仍然可能出现类似：
+
+\!\!\!\!\!\!\!\!\!\!
+所以我建议 Experiment C 先只改 Encoder，尽可能保留原 Decoder 设计，才能判断 ViT 是否真正带来提升。
+
+5. 我会怎么安排实验？
+我会选择：
+
+Experiment B：保留当前 Spatial CNN，作为 16.98% Token Exact Match 的基准。
+
+Experiment C：CNN + 2–4 层 Transformer Encoder，测试是否能超过 B。
+
+CROHME：分别对 B 和 C 做 Fine-tuning，比较迁移能力。
+
+如果希望进一步提高最终演示效果，还可以将预训练 pix2tex 作为外部参考模型，而不是从头重写一套大型 ViT。
+
+最终选择：我建议你做 CNN + ViT Hybrid，优先于单纯增加 CNN 参数量。 但如果你的主要目标是尽快得到一个能识别手写公式的系统，那么使用合适的预训练公式 OCR 模型进行适配，比从零训练新架构更有成功把握。
+
