@@ -101,6 +101,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dropout", type=float, default=0.1)
     parser.add_argument("--seed", type=int, default=441)
     parser.add_argument("--log-every", type=int, default=20)
+    parser.add_argument("--finetune", action="store_true",
+        help="With --resume, load weights and vocab only. Fresh optimizer, step 0.")
     return parser.parse_args()
 
 
@@ -378,14 +380,15 @@ def main() -> None:
     start_epoch = 1
     if resume_ckpt is not None:
         model.load_state_dict(resume_ckpt["model"])
-        optimizer.load_state_dict(resume_ckpt["optimizer"])
-        if resume_ckpt.get("scaler") and scaler.is_enabled():
-            scaler.load_state_dict(resume_ckpt["scaler"])
-        start_epoch = int(resume_ckpt["epoch"]) + 1
+        if not args.finetune:
+            optimizer.load_state_dict(resume_ckpt["optimizer"])
+            if resume_ckpt.get("scaler") and scaler.is_enabled():
+                scaler.load_state_dict(resume_ckpt["scaler"])
+            start_epoch = int(resume_ckpt["epoch"]) + 1
         print(f"resumed from {args.resume} at epoch {start_epoch}")
 
     warmup_steps = 200
-    step = 0 if resume_ckpt is None else int(resume_ckpt.get("step", 0))
+    step = int(resume_ckpt.get("step", 0)) if resume_ckpt is not None and not args.finetune else 0
     train_log = open_log(args.train_log, "step,epoch,batch,batch_loss,running_loss,lr,images_per_sec")
     val_log = open_log(args.val_log, "step,epoch,val_loss,val_examples,seconds")
     print(f"train log {args.train_log}")
